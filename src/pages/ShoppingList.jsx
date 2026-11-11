@@ -11,7 +11,7 @@ import { uid } from '../utils/id'
 import { useLocalStorage } from '../hooks/useLocalStorage'
 import { coursesForDay, extractQtyNumber } from '../utils/menuCourses'
 import { computeDropdownRect } from '../utils/dropdownPosition'
-import { formatQtyForDisplay, formatReferenceQty } from '../utils/unitDisplay'
+import { formatQtyForDisplay, formatReferenceQty, shoppingPrintItem } from '../utils/unitDisplay'
 import { PRODUCT_CATEGORIES } from '../utils/constants'
 
 export default function ShoppingList({
@@ -474,23 +474,14 @@ export default function ShoppingList({
     printReport({
       type: 'shopping-list',
       title: titleParts.join(' — '),
-      items: itemsToPrint.map((p) => {
-        const product = recountCatalog.find((pr) => String(pr.id) === String(p.productId))
-        const unit = product?.unit || ''
-        const big = ['г', 'мл'].includes(unit) && Math.abs(Number(p.qty)) >= 1000
-        const dishSuffix = p.dishes?.length ? ` (${p.dishes.join(', ')})` : ''
-        return {
-          name: (product?.name || '?') + dishSuffix,
-          unit: big ? (unit === 'г' ? 'кг' : 'л') : unit,
-          qty: big ? formatQtyForDisplay(p.qty, unit).split(' ')[0] : p.qty,
-          comment: p.comment || '',
-          // Only worth calling out the store when the printed list mixes
-          // several of them — filtered to one store, every row would repeat
-          // the same name for nothing.
-          store: storeFilter === 'all' ? (p.store || '') : '',
-          flagged: !!p.flagged,
-        }
-      }),
+      items: itemsToPrint.map((p) => shoppingPrintItem(
+        p,
+        recountCatalog.find((pr) => String(pr.id) === String(p.productId)),
+        // Only worth calling out the store when the printed list mixes
+        // several of them — filtered to one store, every row would repeat
+        // the same name for nothing.
+        storeFilter === 'all',
+      )),
     })
   }
 

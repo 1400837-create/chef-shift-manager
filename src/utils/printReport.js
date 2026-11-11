@@ -161,11 +161,18 @@ function buildShoppingListHtml(payload) {
         const flagMark = item.flagged
           ? '<span style="display:inline-block;border:1.5px solid #c00;color:#c00;font-weight:bold;width:13px;text-align:center;line-height:15px;margin-right:5px;">!</span>'
           : ''
+        // "Кабачки (Zucchini)": the Russian name — everything before the
+        // first bracket — in bold, the German name and the dishes plain.
+        const name = String(item.name || '')
+        const cut = name.indexOf(' (')
+        const main = cut > 0 ? name.slice(0, cut) : name
+        const rest = [cut > 0 ? name.slice(cut) : '', item.dishes || ''].filter(Boolean).join(' ')
+        const qtyNote = item.qtyNote ? `<div class="muted" style="font-size:11px;">${escapeHtml(item.qtyNote)}</div>` : ''
         return `
         <tr>
-          <td>${escapeHtml(item.name)}</td>
+          <td><b>${escapeHtml(main)}</b>${rest ? ` ${escapeHtml(rest.trim())}` : ''}</td>
           <td>${escapeHtml(item.unit)}</td>
-          <td>${escapeHtml(item.qty)}</td>
+          <td>${escapeHtml(item.qty)}${qtyNote}</td>
           <td>${flagMark}${storeMark}${escapeHtml(item.comment || '')}</td>
         </tr>`
       }).join('')
