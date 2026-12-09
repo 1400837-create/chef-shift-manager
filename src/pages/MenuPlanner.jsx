@@ -1788,6 +1788,7 @@ function RecipeAdvancedImport({ recipes, setRecipes, recountCatalog, setRecountC
     const unitMismatches = []
     let imported = 0
     let skippedExisting = 0
+    let filledComments = 0
 
     function resolveProduct(name, unit) {
       const key = name.trim().toLowerCase()
@@ -1829,7 +1830,17 @@ function RecipeAdvancedImport({ recipes, setRecipes, recountCatalog, setRecountC
       const key = parsedRecipe.name.toLowerCase()
       const existing = existingByName.get(key)
       if (existing && !rationalImportOverwrite) {
-        skippedExisting += 1
+        // Not overwriting, but an existing recipe with no cooking method yet
+        // gets the imported one — ingredients, photo and everything else stay
+        // untouched. A method that is already there is never replaced here.
+        const comment = (parsedRecipe.comment || '').trim()
+        if (comment && !(existing.comment || '').trim()) {
+          const idx = nextRecipes.findIndex((r) => r.id === existing.id)
+          nextRecipes[idx] = { ...nextRecipes[idx], comment: parsedRecipe.comment }
+          filledComments += 1
+        } else {
+          skippedExisting += 1
+        }
         return
       }
       const ingredients = parsedRecipe.ingredients.map(({ ingredientName, qty, unit }) => {
@@ -1837,12 +1848,14 @@ function RecipeAdvancedImport({ recipes, setRecipes, recountCatalog, setRecountC
         const { qty: reconciledQty } = reconcileQty(String(qty ?? ''), unit, product)
         return { productId: product.id, qty: reconciledQty }
       })
-      const payload = { name: parsedRecipe.name, ingredients, comment: parsedRecipe.comment || '', photo: null }
+      const payload = { name: parsedRecipe.name, ingredients, comment: parsedRecipe.comment || '' }
       if (existing) {
+        // overwrite keeps the recipe's photo (the export has none to give)
         const idx = nextRecipes.findIndex((r) => r.id === existing.id)
         nextRecipes[idx] = { ...existing, ...payload }
       } else {
-        nextRecipes.push({ id: uid(), ...payload })
+        const category = RECIPE_CATEGORIES.some((c) => c.key === parsedRecipe.category) ? parsedRecipe.category : 'other'
+        nextRecipes.push({ id: uid(), ...payload, nameDe: parsedRecipe.nameDe || '', category, photo: null })
       }
       imported += 1
     })
@@ -1850,6 +1863,7 @@ function RecipeAdvancedImport({ recipes, setRecipes, recountCatalog, setRecountC
     if (newProducts.length) setRecountCatalog((prev) => [...prev, ...newProducts])
     setRecipes(nextRecipes)
     const parts = [`Импортировано рецептов: ${imported}`]
+    if (filledComments) parts.push(`дописана технология в существующие: ${filledComments}`)
     if (skippedExisting) parts.push(`пропущено (уже есть): ${skippedExisting}`)
     if (newProducts.length) parts.push(`создано новых позиций в номенклатуре: ${newProducts.length}`)
     if (unitMismatches.length) parts.push(`несовпадение единиц, нужна проверка (${unitMismatches.length}): ${unitMismatches.join('; ')}`)
@@ -1918,10 +1932,29 @@ function RecipeAdvancedImport({ recipes, setRecipes, recountCatalog, setRecountC
             <>
               <p className="text-xs text-slate-500 mb-2">
                 В Rational Chef OS: «⋮» → «Экспорт для LA CHEF» — данные скопируются в буфер обмена.
-                Вставьте их сюда. Ингредиенты, которых ещё нет в номенклатуре, будут созданы автоматически
+                Вставьте их сюда или выберите файл. Ингредиенты, которых ещё нет в номенклатуре, будут созданы автоматически
                 (с единицей измерения из экспорта); режим печи, влажность и кашрут попадут в
-                «Технологию приготовления» текстом.
+                «Технологию приготовления» текстом. У уже существующих рецептов без технологии
+                она будет дописана — состав и фото не меняются.
               </p>
+              <label className="flex items-center gap-2 min-h-[48px] px-3 mb-2 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-600 text-slate-500 cursor-pointer active:bg-slate-50 dark:active:bg-slate-800">
+                <Upload size={18} />
+                <span className="text-sm">Выбрать файл (.json или .txt)</span>
+                <input
+                  type="file"
+                  accept="application/json,text/plain,.json,.txt"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    e.target.value = ''
+                    if (!file) return
+                    const reader = new FileReader()
+                    reader.onload = () => { setRationalImportText(String(reader.result || '')); setRationalImportResult(null) }
+                    reader.onerror = () => setRationalImportResult('Не удалось прочитать файл.')
+                    reader.readAsText(file)
+                  }}
+                />
+              </label>
               <textarea
                 className={inputClass + ' h-28 py-2'}
                 placeholder='[{"name":"Бульон","ingredients":[...],"description":"..."}]'

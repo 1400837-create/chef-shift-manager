@@ -123,6 +123,9 @@ export function parseRationalChefExport(text) {
     .filter((r) => r && typeof r.name === 'string' && r.name.trim())
     .map((r) => ({
       name: r.name.trim(),
+      // optional, used only when the recipe is created (not on overwrite)
+      nameDe: typeof r.nameDe === 'string' ? r.nameDe.trim() : '',
+      category: typeof r.category === 'string' ? r.category.trim() : '',
       comment: typeof r.description === 'string' ? r.description : '',
       ingredients: Array.isArray(r.ingredients)
         ? r.ingredients
