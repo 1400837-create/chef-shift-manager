@@ -136,7 +136,6 @@ export default function MenuPlanner({
     const d = new Date(cursor.year, cursor.month + delta, 1)
     setCursor({ year: d.getFullYear(), month: d.getMonth() })
     setOpenDay(null)
-    setImportResult(null)
   }
 
   function setDayCourses(day, courses) {

@@ -381,13 +381,26 @@ export function NoteCell({ coll, date, notes }) {
           <span className="text-slate-400"> — {n.by}</span>
         </p>
       ))}
-      <input
-        className="w-full min-h-[30px] px-2 rounded-lg border border-dashed border-slate-300 dark:border-slate-600 bg-transparent text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-400 text-slate-900 dark:text-slate-100"
-        placeholder="+ комментарий дня (Enter)"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add() } }}
-      />
+      {/* A form, not a keydown handler: tablet keyboards often don't send an
+          "Enter" key event at all, but their action key always submits the
+          form. The + button is there for when the keyboard shows "Next". */}
+      <form className="flex gap-1" onSubmit={(e) => { e.preventDefault(); add() }}>
+        <input
+          className="flex-1 min-w-0 min-h-[30px] px-2 rounded-lg border border-dashed border-slate-300 dark:border-slate-600 bg-transparent text-sm placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-400 text-slate-900 dark:text-slate-100"
+          placeholder="+ комментарий дня"
+          enterKeyHint="send"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <button
+          type="submit"
+          disabled={!text.trim()}
+          className="shrink-0 w-8 h-8 flex items-center justify-center rounded-lg bg-orange-500 text-white disabled:opacity-40"
+          title="Добавить комментарий"
+        >
+          <Plus size={15} />
+        </button>
+      </form>
     </div>
   )
 }

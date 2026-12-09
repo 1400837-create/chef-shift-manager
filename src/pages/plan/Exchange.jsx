@@ -53,6 +53,9 @@ export default function ExchangePanel({ plan, data, ctx, shifts, menuBridge }) {
 
   const allDates = useMemo(() => planDates(data), [data])
   const bounds = allDates.length ? { from: allDates[0], to: allDates[allDates.length - 1] } : null
+  // The period every action below works on: the one picked above, otherwise
+  // the whole plan. Same values the PeriodPicker shows.
+  const range = { from: period?.from || bounds?.from || '', to: period?.to || bounds?.to || '' }
 
   const lang = printLang || ctx.lang
   const defaultYear = plan.month ? Number(plan.month.slice(0, 4)) : Number(todayKey().slice(0, 4))
