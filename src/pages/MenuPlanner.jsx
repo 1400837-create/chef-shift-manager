@@ -612,8 +612,13 @@ export default function MenuPlanner({
       list = list.filter((r) => (r.category || 'other') === recipeCategoryFilter)
     }
     list = [...list]
-    if (recipeSortMode === 'newest') list.sort((a, b) => b.id - a.id)
-    else if (recipeSortMode === 'oldest') list.sort((a, b) => a.id - b.id)
+    // New recipes are always appended to the stored list (manual form,
+    // the Google Sheets and Rational imports), so its order IS the creation order. Ids can't be used:
+    // older recipes have numeric Date.now() ids, imported ones UUID strings,
+    // and `b.id - a.id` on a UUID is NaN — the sort silently did nothing for
+    // them, so freshly imported recipes never showed up first.
+    if (recipeSortMode === 'newest') list.reverse()
+    else if (recipeSortMode === 'oldest') { /* already oldest first */ }
     else if (recipeSortMode === 'alpha') list.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ru'))
     return list
   }, [recipes, recipeSearch, recipeCategoryFilter, recipeSortMode])
