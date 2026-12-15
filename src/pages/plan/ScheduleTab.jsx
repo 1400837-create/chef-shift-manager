@@ -1,6 +1,7 @@
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus, ChevronDown, ChevronRight, MessageSquare, Flag, Users, X, Clock, BookOpen, Bookmark, Settings, Archive, Search } from 'lucide-react'
 import { cmpId } from '../../plan/exchange'
+import { inPlanRange } from '../../plan/calc'
 import { isArchived, sortByPeriod } from '../../plan/archive'
 import { useEscape } from '../../plan/ui'
 import { dishesFromLines, templateFromBlock, templatePaths } from '../../plan/templates'
@@ -869,7 +870,26 @@ export default function ScheduleTab({ menuBridge }) {
   })
   const [creating, setCreating] = useState(false)
 
+  // Opening the schedule lands on today: if the plan opened last time does
+  // not cover today, switch to one that does (a month plan first). Done once
+  // per opening — picking another plan by hand afterwards is respected.
+  // Works from the cached plan list too (a tablet without internet); if the
+  // cache has no plan for today yet, it looks again once the server answers.
+  const landedOnToday = useRef(false)
   useEffect(() => {
+    if (!landedOnToday.current && sortedPlans.length) {
+      const today = todayKey()
+      const covers = (p) => { const r = p && planRange(p); return !!r && inPlanRange(r, today) }
+      const current = sortedPlans.find((p) => p.id === selected)
+      if (selected === ALL || covers(current)) {
+        landedOnToday.current = true
+      } else {
+        const hits = sortedPlans.filter(covers)
+        const hit = hits.find((p) => p.kind === 'month') || hits[0]
+        if (hit) { landedOnToday.current = true; setSelected(hit.id); return }
+        if (plansReady) landedOnToday.current = true
+      }
+    }
     if (!plansReady) return
     if (selected !== ALL && !sortedPlans.some((p) => p.id === selected)) setSelected(sortedPlans[0]?.id || '')
   }, [plansReady, sortedPlans, selected])

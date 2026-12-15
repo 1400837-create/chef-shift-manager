@@ -65,12 +65,15 @@ export default function GridView({ plan, data, ctx, renderDay, plans = [], tree 
   const code = usePlanDeviceState().config?.code
   const saved = useMemo(() => loadPos(code, plan.id), [code, plan.id])
   const [span, setSpan] = useState(() => (['week', 'month', 'all'].includes(saved?.span) ? saved.span : 'week'))
+  // Opens on today's week whenever today is inside this plan; the week looked
+  // at last time is used only for plans that don't cover today.
   const [anchor, setAnchor] = useState(() => {
-    if (isDateKey(saved?.anchor || '')) return saved.anchor
-    if (range) return inPlanRange(range, today) ? today : range.from
+    if (range && inPlanRange(range, today)) return today
+    if (isDateKey(saved?.anchor || '') && inPlanRange(range, saved.anchor)) return saved.anchor
+    if (range) return range.from
     return existing.includes(today) || !existing.length ? today : existing[0]
   })
-  // Come back to the same plan / week / month next time.
+  // Come back to the same view (week / month / all) next time.
   useEffect(() => { savePos(code, plan.id, { span, anchor }) }, [code, plan.id, span, anchor])
 
   // The period was just set or changed: bring the table to it.
