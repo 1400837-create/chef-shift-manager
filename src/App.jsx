@@ -111,6 +111,8 @@ export default function App() {
   const [productions, setProductions] = useLocalStorage('productions', [])
   const [catalogWaste, setCatalogWaste] = useLocalStorage('catalogWaste', [])
   const [plannedPurchases, setPlannedPurchases] = useLocalStorage('plannedPurchases', [])
+  // Closed shopping lists kept for later: [{ id, from, to, title, archivedAt, items }]
+  const [purchaseArchive, setPurchaseArchive] = useLocalStorage('purchaseArchive', [])
   const [notifiedLog, setNotifiedLog] = useLocalStorage('notifiedLog', {})
   const [darkMode, setDarkMode] = useLocalStorage('darkMode', false)
 
@@ -145,6 +147,7 @@ export default function App() {
     productions: [productions, setProductions],
     catalogWaste: [catalogWaste, setCatalogWaste],
     plannedPurchases: [plannedPurchases, setPlannedPurchases],
+    purchaseArchive: [purchaseArchive, setPurchaseArchive],
   })
   const cleaningHistory = useTabHistory({
     dailyCleaning: [dailyCleaning, setDailyCleaning],
@@ -514,6 +517,8 @@ export default function App() {
               menuData={menuData}
               plannedPurchases={plannedPurchases}
               setPlannedPurchases={setPlannedPurchases}
+              purchaseArchive={purchaseArchive}
+              setPurchaseArchive={setPurchaseArchive}
               setPurchases={setPurchases}
             />
           </>

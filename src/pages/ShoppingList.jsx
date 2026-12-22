@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Plus, ShoppingBasket, AlertTriangle, Upload, X, Calendar, MessageSquare, Store, Check, Printer, Flag, LayoutGrid } from 'lucide-react'
+import { Plus, ShoppingBasket, AlertTriangle, Upload, X, Calendar, MessageSquare, Store, Check, Printer, Flag, LayoutGrid, Archive, Undo2, ChevronDown, ChevronRight } from 'lucide-react'
 import { Section, inputClass, BigButton, PrintButton, ConfirmDeleteButton, ConfirmMarkButton } from '../components/UI'
 import { formatRu, todayKey, parseLocalDate, addDays, monthKey, toKey } from '../utils/dateUtils'
 import { printReport } from '../utils/printReport'
@@ -17,6 +17,7 @@ import { PRODUCT_CATEGORIES } from '../utils/constants'
 export default function ShoppingList({
   recountCatalog, setRecountCatalog, recounts, purchases, productions, catalogWaste, recipes,
   menuData, plannedPurchases, setPlannedPurchases, setPurchases,
+  purchaseArchive = [], setPurchaseArchive = () => {},
 }) {
   const [form, setForm] = useState({ productName: '', qty: '' })
   const [lowStockExpanded, setLowStockExpanded] = useState(false)
@@ -56,6 +57,10 @@ export default function ShoppingList({
   // one-line confirmation shown after doing it.
   const [bulkStore, setBulkStore] = useState('')
   const [bulkNote, setBulkNote] = useState(null)
+  // «В архив»: the dates the archived purchase was for, and an optional name
+  const [archiveForm, setArchiveForm] = useState(null) // { from, to, title } while open
+  const [openArchiveId, setOpenArchiveId] = useState(null)
+  const [confirmDeleteArchiveId, setConfirmDeleteArchiveId] = useState(null)
   // 'category' = grouped by отдел (the default, as before); 'store' = one
   // block per store, rows without a store last. Per device.
   const [sortMode, setSortMode] = useLocalStorage('shoppingSortMode', 'category', { localOnly: true })
@@ -280,6 +285,7 @@ export default function ShoppingList({
     setConfirmingBulkDelete(false)
     setBulkNote(null)
     setBulkStore("")
+    setArchiveForm(null)
     // Their toggle buttons are hidden in selection mode, so an editor left
     // open would be stuck open with no way to close it.
     setOpenPlannedStore(null)
@@ -339,6 +345,77 @@ export default function ShoppingList({
     setSelectedIds(new Set())
     setConfirmingBulkDelete(false)
   }
+
+  // ---- archive -------------------------------------------------------------
+  // Moves the ticked rows out of the planned list into one archive entry for
+  // the given dates. Each row keeps everything it had, plus the product's name
+  // and unit at that moment, so the entry still reads right if the catalog
+  // changes later.
+  function openArchiveForm() {
+    setConfirmingBulkDelete(false)
+    setArchiveForm({ from: menuImportFrom || todayKey(), to: menuImportTo || todayKey(), title: '' })
+  }
+
+  function archiveSelected() {
+    if (!archiveForm || selectedIds.size === 0) return
+    let { from, to } = archiveForm
+    if (!from) from = to || todayKey()
+    if (!to) to = from
+    if (to < from) [from, to] = [to, from]
+    const ids = new Set(selectedIds)
+    const items = plannedPurchases
+      .filter((p) => ids.has(p.id))
+      .map((p) => {
+        const product = recountCatalog.find((pr) => String(pr.id) === String(p.productId))
+        return { ...p, productName: product?.name || p.productName || '?', unit: product?.unit || p.unit || '' }
+      })
+    if (!items.length) return
+    setPurchaseArchive((prev) => [
+      { id: uid(), from, to, title: (archiveForm.title || '').trim(), archivedAt: Date.now(), items },
+      ...prev,
+    ])
+    setPlannedPurchases((prev) => prev.filter((p) => !ids.has(p.id)))
+    setArmedPurchaseIds((prev) => prev.filter((armedId) => !ids.has(armedId)))
+    setBulkNote(`В архив отправлено: ${items.length}`)
+    setArchiveForm(null)
+    setSelectedIds(new Set())
+    setConfirmingBulkDelete(false)
+  }
+
+  const archivePeriod = (a) => (a.from === a.to
+    ? formatRu(parseLocalDate(a.from))
+    : `${formatRu(parseLocalDate(a.from))} – ${formatRu(parseLocalDate(a.to))}`)
+
+  // Back into the planned list (new row ids, so nothing clashes with rows added since)
+  function restoreArchive(entry) {
+    setPlannedPurchases((prev) => [
+      ...prev,
+      ...entry.items.map(({ productName, unit, ...p }) => ({ ...p, id: uid() })), // eslint-disable-line no-unused-vars
+    ])
+    setPurchaseArchive((prev) => prev.filter((a) => a.id !== entry.id))
+    setOpenArchiveId(null)
+  }
+
+  function deleteArchive(entry) {
+    setPurchaseArchive((prev) => prev.filter((a) => a.id !== entry.id))
+    setConfirmDeleteArchiveId(null)
+    if (openArchiveId === entry.id) setOpenArchiveId(null)
+  }
+
+  const archiveProduct = (it) => recountCatalog.find((pr) => String(pr.id) === String(it.productId)) || { name: it.productName, unit: it.unit }
+
+  function printArchive(entry) {
+    printReport({
+      type: 'shopping-list',
+      title: ['Закупка', entry.title, archivePeriod(entry)].filter(Boolean).join(' — '),
+      items: entry.items.map((it) => shoppingPrintItem(it, archiveProduct(it), true)),
+    })
+  }
+
+  const sortedArchive = useMemo(
+    () => [...purchaseArchive].sort((a, b) => (b.from || '').localeCompare(a.from || '') || (b.archivedAt || 0) - (a.archivedAt || 0)),
+    [purchaseArchive]
+  )
 
   function markPurchased(planned) {
     if (!planned.qty) return
@@ -849,6 +926,45 @@ export default function ShoppingList({
                 {confirmingBulkDelete ? `Точно? (${selectedIds.size})` : `Удалить (${selectedIds.size})`}
               </button>
             </div>
+            <button
+              onClick={() => (archiveForm ? setArchiveForm(null) : openArchiveForm())}
+              disabled={selectedIds.size === 0}
+              className="mt-2 w-full min-h-[44px] px-3 rounded-xl bg-slate-700 active:bg-slate-800 dark:bg-slate-600 text-white text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40"
+            >
+              <Archive size={16} /> В архив ({selectedIds.size})
+            </button>
+            {archiveForm && selectedIds.size > 0 && (
+              <div className="mt-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-2.5">
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">На какие даты эта закупка</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-xs text-slate-500">
+                    с
+                    <input type="date" className={inputClass + ' mt-0.5'} value={archiveForm.from}
+                      onChange={(e) => setArchiveForm((f) => ({ ...f, from: e.target.value }))} />
+                  </label>
+                  <label className="text-xs text-slate-500">
+                    по
+                    <input type="date" className={inputClass + ' mt-0.5'} value={archiveForm.to}
+                      onChange={(e) => setArchiveForm((f) => ({ ...f, to: e.target.value }))} />
+                  </label>
+                </div>
+                <input
+                  className={inputClass + ' mt-2 text-sm'}
+                  placeholder="Название (необязательно), например «Шаббат»"
+                  value={archiveForm.title}
+                  onChange={(e) => setArchiveForm((f) => ({ ...f, title: e.target.value }))}
+                  onKeyDown={(e) => { if (e.key === 'Enter') archiveSelected() }}
+                />
+                <div className="grid grid-cols-2 gap-2 mt-2">
+                  <button onClick={archiveSelected} className="min-h-[44px] rounded-xl bg-orange-500 active:bg-orange-600 text-white text-sm font-semibold">
+                    Отправить ({selectedIds.size})
+                  </button>
+                  <button onClick={() => setArchiveForm(null)} className="min-h-[44px] rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 text-sm font-semibold">
+                    Отмена
+                  </button>
+                </div>
+              </div>
+            )}
             <div className="mt-2.5 pt-2.5 border-t border-orange-200 dark:border-orange-800">
               <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5 flex items-center gap-1.5">
                 <Store size={13} /> Магазин для выбранных
@@ -1059,6 +1175,73 @@ export default function ShoppingList({
             )
           })}
         </div>
+      </Section>
+
+      <Section title={`Архив закупок (${purchaseArchive.length})`} icon={Archive} fold="shopping-archive">
+        {sortedArchive.length === 0 && (
+          <p className="text-sm text-slate-400">
+            Пока пусто. Чтобы убрать закупку сюда: «Выбрать» → отметьте позиции → «В архив» и укажите даты.
+          </p>
+        )}
+        {sortedArchive.map((a) => {
+          const open = openArchiveId === a.id
+          return (
+            <div key={a.id} className="mb-2 rounded-xl border border-slate-200 dark:border-slate-700">
+              <button
+                onClick={() => setOpenArchiveId(open ? null : a.id)}
+                className="w-full flex items-center gap-2 px-3 min-h-[52px] text-left"
+              >
+                {open ? <ChevronDown size={16} className="shrink-0 text-slate-400" /> : <ChevronRight size={16} className="shrink-0 text-slate-400" />}
+                <span className="flex-1 min-w-0">
+                  <span className="block font-semibold text-slate-800 dark:text-slate-100">{archivePeriod(a)}</span>
+                  <span className="block text-xs text-slate-500 truncate">
+                    {a.title ? `${a.title} · ` : ''}{a.items.length} поз.
+                  </span>
+                </span>
+              </button>
+              {open && (
+                <div className="px-3 pb-3">
+                  <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 divide-y divide-slate-200 dark:divide-slate-700 mb-2">
+                    {a.items.map((it) => {
+                      const product = archiveProduct(it)
+                      const ref = formatReferenceQty(it.qty, product)
+                      return (
+                        <div key={it.id} className="flex items-start justify-between gap-2 px-2.5 py-1.5 text-sm">
+                          <span className="min-w-0">
+                            <span className="text-slate-800 dark:text-slate-100">{product.name || '?'}</span>
+                            {(it.store || it.comment) && (
+                              <span className="block text-xs text-orange-600">
+                                {it.store ? `🏪 ${it.store}` : ''}{it.store && it.comment ? ' · ' : ''}{it.comment ? `💬 ${it.comment}` : ''}
+                              </span>
+                            )}
+                          </span>
+                          <span className="shrink-0 text-right font-semibold text-slate-700 dark:text-slate-200">
+                            {formatQtyForDisplay(it.qty, product.unit || '')}
+                            {ref && <span className="block text-xs font-normal text-slate-500">{ref}</span>}
+                          </span>
+                        </div>
+                      )
+                    })}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button onClick={() => printArchive(a)} className="min-h-[44px] rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-sm font-semibold flex items-center justify-center gap-1.5">
+                      <Printer size={15} /> Печать
+                    </button>
+                    <button onClick={() => restoreArchive(a)} className="min-h-[44px] rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-sm font-semibold flex items-center justify-center gap-1.5" title="Вернуть все позиции в запланированную закупку">
+                      <Undo2 size={15} /> Вернуть
+                    </button>
+                    <button
+                      onClick={() => (confirmDeleteArchiveId === a.id ? deleteArchive(a) : setConfirmDeleteArchiveId(a.id))}
+                      className={`min-h-[44px] rounded-xl text-white text-sm font-semibold ${confirmDeleteArchiveId === a.id ? 'bg-red-700' : 'bg-red-600'}`}
+                    >
+                      {confirmDeleteArchiveId === a.id ? 'Точно?' : 'Удалить'}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )
+        })}
       </Section>
     </div>
   )

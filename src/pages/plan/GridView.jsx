@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight, X, Plus, Pencil, Copy, Printer, Upload, Eye, EyeOff } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X, Plus, Pencil, Copy, Printer, Upload, Eye, EyeOff, CalendarX2 } from 'lucide-react'
 import { BigButton } from '../../components/UI'
 import { writePaths, commitChange, createRecord } from '../../plan/planStore'
 import { adjacentPlan, dayBeyond } from '../../plan/archive'
@@ -125,15 +125,31 @@ export default function GridView({ plan, data, ctx, renderDay, plans = [], tree 
     return existing
   }, [span, anchor, existing])
 
+  // Days hidden by hand (day.hidden, shared by all devices): not shown, not
+  // counted in the totals on screen and never printed. "Показать скрытые"
+  // brings them back on screen, greyed, with a button to un-hide.
+  const isHidden = (d) => !!data[d]?.hidden
+  const hiddenCount = dates.filter(isHidden).length
+  const [showHidden, setShowHidden] = useState(false)
+  const visibleDates = useMemo(
+    () => (showHidden ? dates : dates.filter((d) => !data[d]?.hidden)),
+    [dates, data, showHidden]
+  )
+  function setDayHidden(date, hidden) {
+    writePaths(coll, { [`${date}/hidden`]: hidden ? true : null }, {
+      action: 'update', entity: 'день', id: date, label: `${dayTitle(date)}: ${hidden ? 'скрыт' : 'снова показан'}`,
+    })
+  }
+
   const weeks = useMemo(() => {
     const map = new Map()
-    dates.forEach((d) => {
+    visibleDates.forEach((d) => {
       const m = mondayOf(d)
       if (!map.has(m)) map.set(m, [])
       map.get(m).push(d)
     })
     return [...map.entries()]
-  }, [dates])
+  }, [visibleDates])
 
   const dayHasData = (d) => {
     const day = data[d]
@@ -210,7 +226,7 @@ export default function GridView({ plan, data, ctx, renderDay, plans = [], tree 
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
-  const periodTotal = totals(data, dates, focus)
+  const periodTotal = totals(data, visibleDates, focus)
   const title = span === 'week'
     ? weekTitle(mondayOf(anchor), locale)
     : span === 'month' ? monthTitle(monthOf(anchor), locale) : plan.title || ''
@@ -251,7 +267,7 @@ export default function GridView({ plan, data, ctx, renderDay, plans = [], tree 
     printReport(buildTablePrint({
       title: plan.title || 'План',
       period: title,
-      dates,
+      dates: dates.filter((d) => !isHidden(d)),
       partsOf: (d) => (data[d] ? [{ plan, day: data[d] }] : []),
       ctx,
       lang: ctx.lang,
@@ -299,13 +315,22 @@ export default function GridView({ plan, data, ctx, renderDay, plans = [], tree 
         actions={[
           !narrow && { key: 'edit', icon: Pencil, title: editMode ? 'Правка в таблице включена — нажмите, чтобы выключить' : 'Править блюда, смены и комментарии прямо в таблице', onClick: toggleEdit, active: editMode },
           { key: 'empty', icon: hideEmpty ? Eye : EyeOff, title: editMode ? 'Скрыть дни без заданий (при правке показываются все дни)' : hideEmpty ? 'Показать дни без заданий' : 'Скрыть дни без заданий', onClick: toggleHideEmpty, active: hideEmptyRaw },
+          (hiddenCount > 0 || showHidden) && { key: 'hidden', icon: CalendarX2, title: showHidden ? 'Убрать скрытые дни с экрана' : `Показать скрытые дни (${hiddenCount}) — они не печатаются`, onClick: () => setShowHidden((v) => !v), active: showHidden },
           { key: 'dup', icon: Copy, title: 'Продублировать день или неделю на другие даты этого плана', onClick: () => setCopyOpen(true) },
           menuBridge && { key: 'menu', icon: Upload, title: 'Отправить блюда в раздел «Меню» основной программы', onClick: () => setMenuOpen(true) },
           { key: 'print', icon: Printer, title: 'Печать таблицы', onClick: printTable },
         ]}
       />
 
-      <StaffSummary ctx={ctx} value={focus} dates={dates} />
+      <StaffSummary ctx={ctx} value={focus} dates={visibleDates} />
+      {hiddenCount > 0 && (
+        <p className="mb-2 -mt-1 text-xs text-slate-500">
+          Скрыто дней: {hiddenCount} — они не печатаются и не входят в итог.{' '}
+          <button onClick={() => setShowHidden((v) => !v)} className="font-semibold text-orange-600 underline">
+            {showHidden ? 'убрать с экрана' : 'показать'}
+          </button>
+        </p>
+      )}
       {edgeNote && <p className="mb-2 -mt-1 text-center text-xs font-semibold text-slate-500 animate-fade-in">{edgeNote}</p>}
       {offer && (
         <div className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center" onClick={() => setOffer(null)}>
@@ -337,6 +362,8 @@ export default function GridView({ plan, data, ctx, renderDay, plans = [], tree 
           weeks={weeks}
           hideEmpty={hideEmpty}
           getParts={(d) => (data[d] ? [{ plan, day: data[d] }] : [])}
+          isHidden={isHidden}
+          onToggleHidden={(d) => setDayHidden(d, !isHidden(d))}
           ctx={ctx}
           locale={locale}
           today={today}
@@ -397,11 +424,12 @@ export default function GridView({ plan, data, ctx, renderDay, plans = [], tree 
                   const edit = editMode && !outside
                   const hasData = !!day && (blocks.length > 0 || shifts.length > 0 || notes.length > 0)
                   const moveTo = outside && hasData ? findMoveTarget(plans, plan.id, date) : null
+                  const hidden = isHidden(date)
                   return (
                     <tr
                       key={date}
                       onClick={edit || outside ? undefined : () => setEditing(date)}
-                      className={`day-row align-top ${edit || outside ? '' : 'cursor-pointer active:brightness-95'} ${!day && !edit ? 'text-slate-400' : ''} ${outside ? 'day-outside text-slate-400' : ''} ${isToday ? 'day-today' : ''}`}
+                      className={`day-row align-top ${edit || outside ? '' : 'cursor-pointer active:brightness-95'} ${!day && !edit ? 'text-slate-400' : ''} ${outside ? 'day-outside text-slate-400' : ''} ${isToday ? 'day-today' : ''} ${hidden ? 'opacity-50' : ''}`}
                     >
                       <td className={`${TD} sticky left-0 z-10 font-bold whitespace-nowrap text-slate-800 dark:text-slate-100 `}>
                         {dayTitle(date, locale)}
@@ -416,6 +444,16 @@ export default function GridView({ plan, data, ctx, renderDay, plans = [], tree 
                               )
                               : <span className="block text-red-600">нет плана на эту дату</span>)}
                           </span>
+                        )}
+                        {hidden && <span className="block text-[11px] font-semibold text-slate-500">скрыт</span>}
+                        {!outside && (
+                          <button
+                            onClick={(e) => { e.stopPropagation(); setDayHidden(date, !hidden) }}
+                            className="mt-1 block text-[11px] font-semibold text-slate-500 underline"
+                            title={hidden ? 'Снова показывать этот день и печатать его' : 'Скрыть день: он не удаляется, но не показывается и не печатается'}
+                          >
+                            {hidden ? 'показать' : 'скрыть'}
+                          </button>
                         )}
                         {edit && (
                           <button

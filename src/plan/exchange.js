@@ -247,7 +247,7 @@ export function buildPrintPayload({ plan, data, ctx, shifts, lang, from, to }) {
     return de ? L(d.text || '', de) : X(d.text)
   }
 
-  const dates = planDates(data, from, to)
+  const dates = planDates(data, from, to).filter((d) => !data[d]?.hidden) // hidden days are never printed
   const weeks = new Map()
   dates.forEach((date) => {
     const monday = mondayOf(date)

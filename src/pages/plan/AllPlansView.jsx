@@ -127,7 +127,7 @@ export default function AllPlansView({ plans, tree, ctx, onOpenPlan, menuBridge 
   // One entry per plan that has something on the date.
   const dayParts = (date) => plans
     .map((p) => ({ plan: p, day: tree[p.id]?.[date] }))
-    .filter((x) => !isEmpty(x.day))
+    .filter((x) => !isEmpty(x.day) && !x.day.hidden)
 
   const dayMinutes = (parts) => parts.reduce((sum, { day }) => sum + shiftsOf(day).reduce((a, s) => (focus && s.staffId !== focus ? a : a + (shiftMinutes(s, 'planned') || 0)), 0), 0)
   const periodTotal = dates.reduce((a, d) => a + dayMinutes(dayParts(d)), 0)
