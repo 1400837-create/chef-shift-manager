@@ -30,7 +30,7 @@ export default function DayCards({
                   className={`mb-2 rounded-2xl border p-3 shadow-sm ${
                     outside
                       ? 'bg-slate-100 dark:bg-slate-900/60 border-slate-200 dark:border-slate-700'
-                      : `bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 ${onOpenDay ? 'active:bg-orange-50 dark:active:bg-slate-700 cursor-pointer' : ''}`
+                      : `bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 ${onOpenDay ? 'active:bg-orange-50 dark:active:bg-slate-700 has-[button:active]:!bg-white dark:has-[button:active]:!bg-slate-800 cursor-pointer' : ''}`
                   } ${date === today ? 'ring-2 ring-orange-300' : ''} ${hidden ? 'opacity-50' : ''}`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-1.5">

@@ -434,7 +434,7 @@ export default function GridView({ plan, data, ctx, renderDay, plans = [], tree 
                     <tr
                       key={date}
                       onClick={edit || outside ? undefined : () => setEditing(date)}
-                      className={`day-row align-top ${edit || outside ? '' : 'cursor-pointer active:brightness-95'} ${!day && !edit ? 'text-slate-400' : ''} ${outside ? 'day-outside text-slate-400' : ''} ${isToday ? 'day-today' : ''} ${hidden ? 'opacity-50' : ''}`}
+                      className={`day-row align-top ${edit || outside ? '' : 'cursor-pointer active:brightness-95 has-[button:active]:filter-none'} ${!day && !edit ? 'text-slate-400' : ''} ${outside ? 'day-outside text-slate-400' : ''} ${isToday ? 'day-today' : ''} ${hidden ? 'opacity-50' : ''}`}
                     >
                       <td className={`${TD} sticky left-0 z-10 font-bold whitespace-nowrap text-slate-800 dark:text-slate-100 `}>
                         {dayTitle(date, locale)}
