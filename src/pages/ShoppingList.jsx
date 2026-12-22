@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Plus, ShoppingBasket, AlertTriangle, Upload, X, Calendar, MessageSquare, Store, Check, Printer, Flag, LayoutGrid, Archive, Undo2, ChevronDown, ChevronRight } from 'lucide-react'
+import { Plus, ShoppingBasket, AlertTriangle, Upload, X, Calendar, MessageSquare, Store, Check, Printer, Flag, LayoutGrid, Archive, Undo2, ChevronDown, ChevronRight, Share2 } from 'lucide-react'
 import { Section, inputClass, BigButton, PrintButton, ConfirmDeleteButton, ConfirmMarkButton } from '../components/UI'
 import { formatRu, todayKey, parseLocalDate, addDays, monthKey, toKey } from '../utils/dateUtils'
 import { printReport } from '../utils/printReport'
@@ -61,6 +61,7 @@ export default function ShoppingList({
   const [archiveForm, setArchiveForm] = useState(null) // { from, to, title } while open
   const [openArchiveId, setOpenArchiveId] = useState(null)
   const [confirmDeleteArchiveId, setConfirmDeleteArchiveId] = useState(null)
+  const [shareNote, setShareNote] = useState(null)
   // 'category' = grouped by отдел (the default, as before); 'store' = one
   // block per store, rows without a store last. Per device.
   const [sortMode, setSortMode] = useLocalStorage('shoppingSortMode', 'category', { localOnly: true })
@@ -417,6 +418,42 @@ export default function ShoppingList({
     [purchaseArchive]
   )
 
+  // ---- send to Google Keep (or anywhere) --------------------------------------
+  // One line per product: «Кабачки (Zucchini) — 1.3 кг», bought-by-the-piece
+  // products as «≈ 1.1 пучок (112 г)» — the same figures as the screen and the
+  // print (shoppingPrintItem). Android's share sheet hands the text to Keep,
+  // which makes a note; «Показать флажки» there turns the lines into a list.
+  // Without a share sheet the text goes to the clipboard.
+  function keepLines(items, productOf) {
+    return items.map((p) => {
+      const it = shoppingPrintItem(p, productOf(p), false)
+      const qty = [it.qty, it.unit].filter((x) => String(x ?? '').trim()).join(' ')
+      return `${it.name}${qty ? ` — ${qty}` : ''}${it.qtyNote ? ` (${it.qtyNote})` : ''}`
+    })
+  }
+
+  async function shareToKeep(title, items, productOf) {
+    if (!items.length) return
+    const text = keepLines(items, productOf).join('\n')
+    if (navigator.share) {
+      try {
+        await navigator.share({ title, text })
+        setShareNote(null)
+        return
+      } catch (e) {
+        if (e && e.name === 'AbortError') return // closed the share sheet
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(text)
+      setShareNote(`Список скопирован (${items.length} поз.) — вставьте его в новую заметку Keep и включите «Показать флажки».`)
+    } catch {
+      setShareNote('Не удалось ни поделиться, ни скопировать список на этом устройстве.')
+    }
+  }
+
+  const plannedProduct = (p) => recountCatalog.find((pr) => String(pr.id) === String(p.productId))
+
   function markPurchased(planned) {
     if (!planned.qty) return
     setPurchases((prev) => [
@@ -742,12 +779,23 @@ export default function ShoppingList({
               )}
               {/* Wrapped, not passed directly: the click event would land in
                   printList's itemsToPrint parameter and break its default. */}
+              <button
+                onClick={() => shareToKeep('Закупка', visiblePlannedPurchases, plannedProduct)}
+                disabled={visiblePlannedPurchases.length === 0}
+                className="text-xs font-semibold text-orange-600 whitespace-nowrap flex items-center gap-1 disabled:opacity-40"
+                title="Отправить список в Google Keep (наименование — количество, единица)"
+              >
+                <Share2 size={14} /> В Keep
+              </button>
               <PrintButton onClick={() => printList()} label="Печать" />
             </div>
           )
         }
       >
         <p className="text-xs text-slate-500 mb-3">
+          {shareNote && (
+            <span className="block mb-2 font-semibold text-green-700 dark:text-green-400">{shareNote}</span>
+          )}
           Список того, что нужно купить — не по факту, а то, что запланировано. Когда товар
           реально куплен, нажмите ✓ дважды (кнопка станет оранжевой — второе нажатие
           подтверждает) — он попадёт в «Приход» (вкладка Склад → Остатки) и автоматически
@@ -915,6 +963,13 @@ export default function ShoppingList({
                 className="flex-1 min-h-[44px] px-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40"
               >
                 <Printer size={16} /> Печать ({selectedIds.size})
+              </button>
+              <button
+                onClick={() => shareToKeep('Закупка', visiblePlannedPurchases.filter((p) => selectedIds.has(p.id)), plannedProduct)}
+                disabled={selectedIds.size === 0}
+                className="flex-1 min-h-[44px] px-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40"
+              >
+                <Share2 size={16} /> В Keep ({selectedIds.size})
               </button>
               <button
                 onClick={() => (confirmingBulkDelete ? deleteSelected() : setConfirmingBulkDelete(true))}
@@ -1223,7 +1278,13 @@ export default function ShoppingList({
                       )
                     })}
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <button
+                      onClick={() => shareToKeep(['Закупка', a.title, archivePeriod(a)].filter(Boolean).join(' — '), a.items, archiveProduct)}
+                      className="min-h-[44px] rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-sm font-semibold flex items-center justify-center gap-1.5"
+                    >
+                      <Share2 size={15} /> В Keep
+                    </button>
                     <button onClick={() => printArchive(a)} className="min-h-[44px] rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-sm font-semibold flex items-center justify-center gap-1.5">
                       <Printer size={15} /> Печать
                     </button>
