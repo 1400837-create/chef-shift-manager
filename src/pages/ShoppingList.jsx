@@ -782,10 +782,11 @@ export default function ShoppingList({
               <button
                 onClick={() => shareToKeep('Закупка', visiblePlannedPurchases, plannedProduct)}
                 disabled={visiblePlannedPurchases.length === 0}
-                className="text-xs font-semibold text-orange-600 whitespace-nowrap flex items-center gap-1 disabled:opacity-40"
+                className="shrink-0 w-9 h-9 rounded-full bg-amber-400 active:bg-amber-500 text-slate-900 shadow-sm flex items-center justify-center disabled:opacity-40"
                 title="Отправить список в Google Keep (наименование — количество, единица)"
+                aria-label="Отправить список в Google Keep"
               >
-                <Share2 size={14} /> В Keep
+                <Share2 size={17} />
               </button>
               <PrintButton onClick={() => printList()} label="Печать" />
             </div>
@@ -967,9 +968,9 @@ export default function ShoppingList({
               <button
                 onClick={() => shareToKeep('Закупка', visiblePlannedPurchases.filter((p) => selectedIds.has(p.id)), plannedProduct)}
                 disabled={selectedIds.size === 0}
-                className="flex-1 min-h-[44px] px-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40"
+                className="flex-1 min-h-[44px] px-3 rounded-xl bg-amber-400 active:bg-amber-500 text-slate-900 text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40"
               >
-                <Share2 size={16} /> В Keep ({selectedIds.size})
+                <Share2 size={16} /> Keep ({selectedIds.size})
               </button>
               <button
                 onClick={() => (confirmingBulkDelete ? deleteSelected() : setConfirmingBulkDelete(true))}
@@ -1281,9 +1282,9 @@ export default function ShoppingList({
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <button
                       onClick={() => shareToKeep(['Закупка', a.title, archivePeriod(a)].filter(Boolean).join(' — '), a.items, archiveProduct)}
-                      className="min-h-[44px] rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-sm font-semibold flex items-center justify-center gap-1.5"
+                      className="min-h-[44px] rounded-xl bg-amber-400 active:bg-amber-500 text-slate-900 text-sm font-semibold flex items-center justify-center gap-1.5"
                     >
-                      <Share2 size={15} /> В Keep
+                      <Share2 size={15} /> Keep
                     </button>
                     <button onClick={() => printArchive(a)} className="min-h-[44px] rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-sm font-semibold flex items-center justify-center gap-1.5">
                       <Printer size={15} /> Печать
