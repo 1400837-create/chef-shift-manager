@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { X, Printer, ShoppingBasket, RotateCcw, Undo2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { X, Printer, ShoppingBasket, RotateCcw, Undo2, Check } from 'lucide-react'
 import { writePaths } from '../../plan/planStore'
 import { dayTitle } from '../../plan/calc'
 import { computeDayPurchase, withEdits, mergeIntoPlanned, recipeKey, toNumber } from '../../plan/dayPurchase'
@@ -18,6 +18,11 @@ export default function DayPurchase({ plan, date, day, coll, bridge, onClose }) 
   useEscape(onClose)
   const [confirmExport, setConfirmExport] = useState(false)
   const [note, setNote] = useState(null)
+  // the send button answers the tap: it turns green with a tick for a moment
+  const [justSent, setJustSent] = useState(false)
+  const timers = useRef([])
+  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+  const later = (fn, ms) => { timers.current.push(setTimeout(fn, ms)) }
 
   const recipeByKey = useMemo(() => new Map((bridge.recipes || []).map((r) => [recipeKey(r.id), r])), [bridge.recipes])
   const productById = useMemo(() => new Map((bridge.recountCatalog || []).map((p) => [String(p.id), p])), [bridge.recountCatalog])
@@ -50,13 +55,22 @@ export default function DayPurchase({ plan, date, day, coll, bridge, onClose }) 
   }
 
   function exportNow() {
-    if (purchase.exportedAt && !confirmExport) { setConfirmExport(true); return }
+    if (justSent) return
+    if (purchase.exportedAt && !confirmExport) {
+      setConfirmExport(true)
+      // no second tap → the button goes back by itself
+      later(() => setConfirmExport(false), 5000)
+      return
+    }
     // the message is worked out on the list as it is now; the write itself
     // goes through the updater so it adds to whatever is there at that moment
     const preview = mergeIntoPlanned(bridge.plannedPurchases || [], active, () => 'x')
     bridge.setPlannedPurchases((prev) => mergeIntoPlanned(prev || [], active, uid).next)
     writePaths(coll, { [`${date}/purchase/exportedAt`]: Date.now() }, meta('отправлена в «Закупку»'))
     setConfirmExport(false)
+    setJustSent(true)
+    later(() => setJustSent(false), 2200)
+    try { navigator.vibrate?.(30) } catch { /* not on every device */ }
     setNote(`Отправлено в «Закупку»: новых позиций ${preview.added}${preview.summed ? `, прибавлено к уже имевшимся ${preview.summed}` : ''}.`)
   }
 
@@ -146,19 +160,23 @@ export default function DayPurchase({ plan, date, day, coll, bridge, onClose }) 
               ))}
             </div>
           )}
-          {note && <p className="mt-2 text-sm font-semibold text-green-700 dark:text-green-400">{note}</p>}
-          {purchase.exportedAt && !note && (
-            <p className="mt-2 text-xs text-slate-500">Уже отправлялась в «Закупку» {fmtTime(purchase.exportedAt)}.</p>
-          )}
         </div>
 
-        <div className="border-t border-slate-100 dark:border-slate-700 p-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
+        <div className="border-t border-slate-100 dark:border-slate-700 p-3">
+        {note
+          ? <p key={note} className="mb-2 text-sm font-semibold text-green-700 dark:text-green-400 animate-pop-in">{note}</p>
+          : purchase.exportedAt && <p className="mb-2 text-xs text-slate-500">Уже отправлялась в «Закупку» {fmtTime(purchase.exportedAt)}.</p>}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           <button
             onClick={exportNow}
             disabled={active.length === 0}
-            className={`col-span-2 sm:col-span-1 min-h-[48px] rounded-xl text-white text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 ${confirmExport ? 'bg-red-600' : 'bg-orange-500 active:bg-orange-600'}`}
+            className={`col-span-2 sm:col-span-1 min-h-[48px] rounded-xl text-white text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40 active:scale-95 ${
+              justSent ? 'bg-green-600 scale-[1.03] shadow-lg shadow-green-600/30' : confirmExport ? 'bg-red-600' : 'bg-orange-500 active:bg-orange-600'
+            }`}
           >
-            <ShoppingBasket size={16} /> {confirmExport ? 'Уже отправляли — ещё раз?' : `В «Закупку» (${active.length})`}
+            {justSent
+              ? <><Check size={18} strokeWidth={3} /> Отправлено</>
+              : <><ShoppingBasket size={16} /> {confirmExport ? 'Уже отправляли — ещё раз?' : `В «Закупку» (${active.length})`}</>}
           </button>
           <button onClick={print} disabled={active.length === 0} className="min-h-[48px] rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40">
             <Printer size={16} /> Печать
@@ -166,6 +184,7 @@ export default function DayPurchase({ plan, date, day, coll, bridge, onClose }) 
           <button onClick={reset} disabled={!hasEdits} className="min-h-[48px] rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 text-sm font-semibold flex items-center justify-center gap-1.5 disabled:opacity-40" title="Убрать все ручные правки и посчитать по рецептам">
             <RotateCcw size={16} /> Пересчитать
           </button>
+        </div>
         </div>
       </div>
     </div>
