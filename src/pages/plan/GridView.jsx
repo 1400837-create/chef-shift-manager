@@ -17,6 +17,7 @@ import { MenuCell, ShiftCell, NoteCell } from './GridCells'
 import CopyModal from './CopyModal'
 import MenuTransferModal from './MenuTransferModal'
 import DayCards from './DayCards'
+import DayPurchase from './DayPurchase'
 import { StaffSummary, useFocusState } from './StaffFocus'
 import ViewBar from './ViewBar'
 import { TH, TD, gatherComments, Guests, shiftHoursText, daysBetween, DishLine, MealLegend, useColumnWidths, ColGrip } from './gridShared'
@@ -83,6 +84,9 @@ export default function GridView({ plan, data, ctx, renderDay, plans = [], tree 
   }, [range?.from, range?.to])
   const [editing, setEditing] = useState(null)
   const [copyOpen, setCopyOpen] = useState(false)
+  // «Закупка» of one day — only where the full recipes are (the owner's devices)
+  const [purchaseDay, setPurchaseDay] = useState(null)
+  const canPurchase = !!(menuBridge?.recipes?.length && menuBridge?.setPlannedPurchases)
   const narrow = useNarrow()
   const bridge = useOpenRecipe()
   const [focus, setFocus] = useFocusState(ctx)
@@ -364,6 +368,7 @@ export default function GridView({ plan, data, ctx, renderDay, plans = [], tree 
           getParts={(d) => (data[d] ? [{ plan, day: data[d] }] : [])}
           isHidden={isHidden}
           onToggleHidden={(d) => setDayHidden(d, !isHidden(d))}
+          onPurchase={canPurchase ? (d) => setPurchaseDay(d) : null}
           ctx={ctx}
           locale={locale}
           today={today}
@@ -446,6 +451,15 @@ export default function GridView({ plan, data, ctx, renderDay, plans = [], tree 
                           </span>
                         )}
                         {hidden && <span className="block text-[11px] font-semibold text-slate-500">скрыт</span>}
+                        {canPurchase && !outside && blocks.length > 0 && (
+                          <button
+                            onClick={(e) => { e.stopPropagation(); setPurchaseDay(date) }}
+                            className="mt-1 block text-[11px] font-semibold text-orange-600 underline"
+                            title="Что купить на этот день: по рецептам блюд и числу гостей"
+                          >
+                            закупка
+                          </button>
+                        )}
                         {!outside && (
                           <button
                             onClick={(e) => { e.stopPropagation(); setDayHidden(date, !hidden) }}
@@ -543,6 +557,10 @@ export default function GridView({ plan, data, ctx, renderDay, plans = [], tree 
           menuBridge={menuBridge}
           onClose={() => setMenuOpen(false)}
         />
+      )}
+
+      {purchaseDay && (
+        <DayPurchase plan={plan} date={purchaseDay} day={data[purchaseDay] || {}} coll={coll} bridge={menuBridge} onClose={() => setPurchaseDay(null)} />
       )}
 
       {copyOpen && (

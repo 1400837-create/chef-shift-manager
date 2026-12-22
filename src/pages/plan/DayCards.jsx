@@ -5,7 +5,7 @@ import DaySummary from './DaySummary'
 // card opens that day's editor (when `onOpenDay` is given).
 export default function DayCards({
   weeks, getParts, ctx, locale, today, span, showTags, onOpenPlan, onOpenDay, isOutside, outsideNote, hideEmpty, bridge, focusStaff,
-  isHidden, onToggleHidden,
+  isHidden, onToggleHidden, onPurchase,
 }) {
   return (
     <div>
@@ -40,6 +40,14 @@ export default function DayCards({
                       {outside && <span className="ml-2 text-xs font-normal text-slate-500">вне периода плана</span>}
                       {hidden && <span className="ml-2 text-xs font-semibold text-slate-500">скрыт</span>}
                     </p>
+                    {onPurchase && !outside && parts.some(({ day }) => Object.keys(day?.blocks || {}).length > 0) && (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); onPurchase(date) }}
+                        className="shrink-0 px-2 min-h-[32px] text-xs font-semibold text-orange-600 underline"
+                      >
+                        закупка
+                      </button>
+                    )}
                     {onToggleHidden && !outside && (
                       <button
                         onClick={(e) => { e.stopPropagation(); onToggleHidden(date) }}

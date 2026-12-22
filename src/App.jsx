@@ -523,7 +523,7 @@ export default function App() {
             />
           </>
         )}
-        {tab === 'plan' && <PlanPage menuBridge={{ menuData, setMenuData, recipes, recountCatalog }} />}
+        {tab === 'plan' && <PlanPage menuBridge={{ menuData, setMenuData, recipes, recountCatalog, plannedPurchases, setPlannedPurchases }} />}
         {tab === 'finances' && (
           <>
             <UndoRedoBar {...financesHistory} />
