@@ -7,7 +7,15 @@ function readValue(key, initialValue) {
   try {
     const raw = window.localStorage.getItem(PREFIX + key)
     if (raw === null) return typeof initialValue === 'function' ? initialValue() : initialValue
-    return JSON.parse(raw)
+    const parsed = JSON.parse(raw)
+    // An app version from before the empty-list marker (see utils/sync.js)
+    // that was open when a list got emptied saves the raw marker object here.
+    // Read it as the empty value it stands for, or the page would crash on it.
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const keys = Object.keys(parsed)
+      if (keys.length === 1 && keys[0] === '%empty') return parsed['%empty'] === 'array' ? [] : {}
+    }
+    return parsed
   } catch {
     return typeof initialValue === 'function' ? initialValue() : initialValue
   }
@@ -47,6 +55,8 @@ export function useLocalStorage(key, initialValue, options = {}) {
   // true once subscribeToCloud confirms it's heard from Firebase for this
   // key (or confirms there's nothing to hear because sync is off).
   const readyToPush = useRef(localOnly)
+  const latest = useRef(value)
+  latest.current = value
 
   useEffect(() => {
     if (firstRender.current) {
@@ -81,7 +91,17 @@ export function useLocalStorage(key, initialValue, options = {}) {
         skipNextPush.current = true
         setValue(remoteValue)
       },
-      (ready) => { readyToPush.current = ready }
+      (ready) => { readyToPush.current = ready },
+      // Nothing in the room for this key. If this device's value is an empty
+      // list, say so explicitly: an older app version emptied lists by
+      // deleting the node, and devices that still hold the old items only
+      // learn they were cleared from this marker. A non-empty local value is
+      // left alone (it may simply never have been synced yet).
+      () => {
+        const v = latest.current
+        const empty = Array.isArray(v) ? v.length === 0 : !!v && typeof v === 'object' && Object.keys(v).length === 0
+        if (empty) pushToCloud(key, v)
+      }
     )
   }, [key])
 

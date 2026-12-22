@@ -106,6 +106,32 @@ function roomKeyRef(key) {
 }
 
 // Called by useLocalStorage whenever a synced key's value changes locally.
+// Firebase does not store empty arrays or objects: writing [] simply deletes
+// the node. Another device then saw "nothing there", took it for "never
+// synced" and kept its old list — so a shopping list emptied on the tablet
+// stayed full on the phone (and could be pushed back from there). An empty
+// top-level value is therefore written as an explicit marker. The key '%empty'
+// can't clash with real data: escapeKey turns every real '%' into '%25'.
+const EMPTY_MARKER = '%empty'
+
+function isEmptyContainer(value) {
+  if (Array.isArray(value)) return value.length === 0
+  return !!value && typeof value === 'object' && Object.keys(value).length === 0
+}
+
+function toCloud(value) {
+  if (isEmptyContainer(value)) return { [EMPTY_MARKER]: Array.isArray(value) ? 'array' : 'object' }
+  return sanitizeForFirebase(value)
+}
+
+function fromCloud(raw) {
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    const keys = Object.keys(raw)
+    if (keys.length === 1 && keys[0] === EMPTY_MARKER) return raw[EMPTY_MARKER] === 'array' ? [] : {}
+  }
+  return restoreFromFirebase(raw)
+}
+
 export function pushToCloud(key, value) {
   const r = roomKeyRef(key)
   if (!r) return
@@ -114,7 +140,7 @@ export function pushToCloud(key, value) {
     // promise (offline/network) — both must be swallowed here. The local
     // write already succeeded before this runs, so nothing is lost either
     // way; a failed cloud push just means it'll catch up once fixed/online.
-    set(r, sanitizeForFirebase(value)).catch(() => {})
+    set(r, toCloud(value)).catch(() => {})
   } catch {
     // ignore — see above
   }
@@ -130,7 +156,8 @@ export function pushToCloud(key, value) {
 // or misconfigured). useLocalStorage uses this to hold off pushing this
 // device's local value until it's confirmed safe — see the comment there
 // for the empty-overwrite bug this closes.
-export function subscribeToCloud(key, onRemoteChange, onReadyChange) {
+// onMissing(): the room has no value for this key at all (see EMPTY_MARKER).
+export function subscribeToCloud(key, onRemoteChange, onReadyChange, onMissing) {
   let detachValue = null
 
   function attach() {
@@ -142,8 +169,9 @@ export function subscribeToCloud(key, onRemoteChange, onReadyChange) {
       return
     }
     detachValue = onValue(r, (snapshot) => {
-      if (snapshot.exists()) onRemoteChange(restoreFromFirebase(snapshot.val()))
+      if (snapshot.exists()) onRemoteChange(fromCloud(snapshot.val()))
       onReadyChange?.(true)
+      if (!snapshot.exists()) onMissing?.()
     })
   }
 
